@@ -30,15 +30,9 @@ ANUBIS is architected around seven core modules to provide complete visibility i
 
 ---
 
-## 🛠️ Tech Stack *(Planned / In Progress)*
+## Tech stack
 
-*(Note: Update this section as you finalize your architecture—e.g., TALL Stack: Tailwind CSS, Alpine.js, Laravel, Livewire)*
-
-* **Backend:** `[e.g., Laravel / Node.js]`
-* **Frontend:** `[e.g., Livewire / Alpine.js / Tailwind CSS]`
-* **Database:** `[e.g., PostgreSQL / MySQL]`
-* **Queue / Workers:** `[e.g., Redis / Horizon]`
-* **Billing / Subscriptions:** `[e.g., Stripe / Lemon Squeezy]`
+Laravel 13, Livewire 4, Flux, and Tailwind CSS. Fortify handles authentication. The local development profile uses SQLite and the database queue driver. Laravel also supports a PostgreSQL or MySQL deployment through its database configuration.
 
 ---
 
@@ -60,20 +54,30 @@ ANUBIS is architected around seven core modules to provide complete visibility i
 
 ---
 
-## 💻 Getting Started
+## Getting started
 
-*(Add local development setup instructions here once the repository is initialized)*
+From the repository root, use PHP 8.3 or newer, Composer 2, and Node 22 or newer.
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/anubis.git
-
-# Navigate to the project directory
-cd anubis
-
-# Install dependencies and configure environment
-# ...
+composer setup
+composer dev
 ```
+
+Register or sign in and verify your email to open the dashboard. The local mail driver writes verification links to `storage/logs/laravel.log`. The first dashboard visit creates a workspace if your account has no memberships. Accounts with multiple memberships can switch from the dashboard.
+
+## Workspace and infrastructure foundation
+
+- `app/Models`, `database/migrations`, and `database/factories` contain workspace membership, monitors and checks, incidents, domains, certificates, hosting accounts, inventory assets, and alert channels and logs.
+- `app/Http/Middleware/ResolveWorkspace.php` rechecks the selected workspace against membership on each dashboard request. Use the active workspace's relationships or `forWorkspace($workspace)` for tenant-owned queries. Composite foreign keys enforce workspace consistency between related records.
+- `app/Policies/WorkspacePolicy.php` defines member read access, owner and admin management access, and owner billing access. `app/Services/WorkspaceResources.php` applies the plan limits when creating monitors or adding members.
+
+| Plan | Monitors | Seats including owner | Minimum check interval |
+| --- | ---: | ---: | ---: |
+| Starter | 10 | 1 | 5 minutes |
+| Pro | 50 | 5 | 1 minute |
+| Agency | 250 | 25 | 1 minute |
+
+Run `php artisan test --filter=WorkspaceTest` for workspace isolation and quota checks. Scheduled checks, notification delivery, and Stripe billing are later phases.
 
 ---
 
