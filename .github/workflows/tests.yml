@@ -11,7 +11,37 @@ permissions:
 
 jobs:
   ci:
+    name: Checks (${{ matrix.database }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: sqlite
+            extensions: pdo_sqlite
+          - database: mysql
+            extensions: pdo_mysql
+            image: mysql:8.4
+            health: mysqladmin ping -h 127.0.0.1 --silent
+          - database: mariadb
+            extensions: pdo_mysql
+            image: mariadb:11.4
+            health: healthcheck.sh --connect --innodb_initialized
+    services:
+      database:
+        image: ${{ matrix.image || '' }}
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_DATABASE: anubis_test
+          MYSQL_USER: anubis_test
+          MYSQL_PASSWORD: anubis_ci_only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="${{ matrix.health }}"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
 
     steps:
       - name: Checkout code
@@ -23,6 +53,7 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.3'
+          extensions: ${{ matrix.extensions }}
           tools: composer:v2
           coverage: none
 
@@ -31,8 +62,20 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Setup Application
-        run: composer setup
+      - name: Install dependencies and build assets
+        run: |
+          composer install --no-interaction --prefer-dist
+          cp .env.example .env
+          php artisan app:ensure-key
+          npm ci
+          npm run build
 
       - name: Run CI Checks
+        env:
+          DB_CONNECTION: ${{ matrix.database }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.database.ports[3306] }}
+          DB_DATABASE: ${{ matrix.database == 'sqlite' && ':memory:' || 'anubis_test' }}
+          DB_USERNAME: anubis_test
+          DB_PASSWORD: anubis_ci_only
         run: composer ci:check

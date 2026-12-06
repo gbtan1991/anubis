@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\User;
+use App\Models\WorkspaceMembership;
 use Laravel\Fortify\Features;
 
 beforeEach(function () {
@@ -24,4 +26,9 @@ test('new users can register', function () {
         ->assertRedirect(route('dashboard', absolute: false));
 
     $this->assertAuthenticated();
+
+    $user = User::query()->where('email', 'test@example.com')->firstOrFail();
+    $membership = $user->personalWorkspace()->sole()->memberships()->sole();
+    expect($membership->user_id)->toBe($user->id)
+        ->and($membership->role)->toBe(WorkspaceMembership::OWNER);
 });

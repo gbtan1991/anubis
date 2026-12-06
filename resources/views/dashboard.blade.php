@@ -1,18 +1,25 @@
 <x-layouts::app :title="__('Dashboard')">
-    <div class="flex h-full w-full flex-1 flex-col gap-4 rounded-xl">
-        <div class="grid auto-rows-min gap-4 md:grid-cols-3">
-            <div class="relative aspect-video overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-                <x-placeholder-pattern class="absolute inset-0 size-full stroke-gray-900/20 dark:stroke-neutral-100/20" />
+    <section class="space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <flux:heading size="xl" level="1">{{ __('Dashboard') }}</flux:heading>
+                <flux:subheading>{{ $workspace->name }}</flux:subheading>
             </div>
-            <div class="relative aspect-video overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-                <x-placeholder-pattern class="absolute inset-0 size-full stroke-gray-900/20 dark:stroke-neutral-100/20" />
-            </div>
-            <div class="relative aspect-video overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-                <x-placeholder-pattern class="absolute inset-0 size-full stroke-gray-900/20 dark:stroke-neutral-100/20" />
-            </div>
+            <flux:button :href="route('assets.index')" wire:navigate>{{ __('Manage assets') }}</flux:button>
         </div>
-        <div class="relative h-full flex-1 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-            <x-placeholder-pattern class="absolute inset-0 size-full stroke-gray-900/20 dark:stroke-neutral-100/20" />
-        </div>
-    </div>
+
+        <dl class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <div class="rounded-xl border border-zinc-200 p-5 dark:border-zinc-700">
+                <dt>{{ __('Total assets') }}</dt>
+                <dd class="mt-2 text-3xl font-semibold tabular-nums">{{ $total }}</dd>
+            </div>
+            @foreach (\App\Models\Asset::TYPES as $type => $label)
+                <div class="rounded-xl border border-zinc-200 p-5 dark:border-zinc-700">
+                    <dt>{{ __($label) }}</dt>
+                    <dd class="mt-2 text-3xl font-semibold tabular-nums">{{ $counts->get($type, 0) }}</dd>
+                </div>
+            @endforeach
+        </dl>
+        <livewire:uptime-summary />
+    </section>
 </x-layouts::app>
