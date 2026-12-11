@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\AssetFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -10,8 +11,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** @property CarbonInterface|null $last_checked_at */
-#[Fillable(['name', 'type', 'endpoint', 'environment', 'notes', 'monitor_enabled'])]
+/**
+ * @property CarbonInterface|null $last_checked_at
+ * @property CarbonImmutable|null $domain_expires_at
+ * @property CarbonImmutable|null $ssl_expires_at
+ * @property CarbonImmutable|null $hosting_renews_at
+ */
+#[Fillable(['name', 'type', 'endpoint', 'environment', 'notes', 'monitor_enabled', 'domain_expires_at', 'hosting_renews_at'])]
 class Asset extends Model
 {
     /** @use HasFactory<AssetFactory> */
@@ -34,7 +40,14 @@ class Asset extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['monitor_enabled' => 'boolean', 'last_checked_at' => 'datetime', 'monitor_revision' => 'integer'];
+        return [
+            'monitor_enabled' => 'boolean',
+            'last_checked_at' => 'datetime',
+            'monitor_revision' => 'integer',
+            'domain_expires_at' => 'immutable_date',
+            'ssl_expires_at' => 'immutable_datetime',
+            'hosting_renews_at' => 'immutable_date',
+        ];
     }
 
     public static function uptimeCutoff(): CarbonInterface
@@ -52,5 +65,11 @@ class Asset extends Model
     public function workspace(): BelongsTo
     {
         return $this->belongsTo(Workspace::class);
+    }
+
+    /** @return HasMany<Alert, $this> */
+    public function alerts(): HasMany
+    {
+        return $this->hasMany(Alert::class);
     }
 }

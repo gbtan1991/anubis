@@ -1,10 +1,12 @@
 <?php
 
+use App\Jobs\EvaluateLifecycleWatches;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('uptime:dispatch')->everyMinute()->withoutOverlapping(5);
+Schedule::job(new EvaluateLifecycleWatches)->everyFifteenMinutes()->withoutOverlapping();
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

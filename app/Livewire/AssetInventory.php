@@ -43,6 +43,10 @@ class AssetInventory extends Component
 
     public bool $monitorEnabled = false;
 
+    public ?string $domainExpiresAt = null;
+
+    public ?string $hostingRenewsAt = null;
+
     public function startCreating(): void
     {
         Gate::authorize('create', [Asset::class, $this->workspace()]);
@@ -64,6 +68,8 @@ class AssetInventory extends Component
         $this->environment = $asset->environment ?? '';
         $this->notes = $asset->notes ?? '';
         $this->monitorEnabled = $asset->monitor_enabled;
+        $this->domainExpiresAt = $asset->domain_expires_at?->toDateString();
+        $this->hostingRenewsAt = $asset->hosting_renews_at?->toDateString();
         $this->showForm = true;
     }
 
@@ -86,6 +92,11 @@ class AssetInventory extends Component
                     $current->monitor_revision++;
                     $current->status = 'unmonitored';
                     $current->last_checked_at = null;
+                    $previousHost = parse_url($current->getOriginal('endpoint'), PHP_URL_HOST);
+                    $currentHost = parse_url($current->endpoint, PHP_URL_HOST);
+                    if (! $current->monitor_enabled || strcasecmp((string) $previousHost, (string) $currentHost) !== 0) {
+                        $current->ssl_expires_at = null;
+                    }
                 }
                 $current->save();
             }, attempts: 3);
@@ -111,7 +122,7 @@ class AssetInventory extends Component
 
     public function cancel(): void
     {
-        $this->reset('editingAssetId', 'showForm', 'name', 'type', 'endpoint', 'environment', 'notes', 'monitorEnabled');
+        $this->reset('editingAssetId', 'showForm', 'name', 'type', 'endpoint', 'environment', 'notes', 'monitorEnabled', 'domainExpiresAt', 'hostingRenewsAt');
         $this->resetValidation();
     }
 
@@ -162,6 +173,8 @@ class AssetInventory extends Component
             }],
             'environment' => ['nullable', 'string', 'max:80'],
             'notes' => ['nullable', 'string', 'max:5000'],
+            'domainExpiresAt' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:1000-01-01'],
+            'hostingRenewsAt' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:1000-01-01'],
             'monitorEnabled' => ['boolean', function (string $attribute, bool $enabled, Closure $fail): void {
                 if (! $enabled) {
                     return;
@@ -184,7 +197,9 @@ class AssetInventory extends Component
         $data['environment'] = $this->environment === '' ? null : $this->environment;
         $data['notes'] = $this->notes === '' ? null : $this->notes;
         $data['monitor_enabled'] = $this->monitorEnabled;
-        unset($data['monitorEnabled']);
+        $data['domain_expires_at'] = filled($this->domainExpiresAt) ? $this->domainExpiresAt : null;
+        $data['hosting_renews_at'] = filled($this->hostingRenewsAt) ? $this->hostingRenewsAt : null;
+        unset($data['monitorEnabled'], $data['domainExpiresAt'], $data['hostingRenewsAt']);
 
         return $data;
     }

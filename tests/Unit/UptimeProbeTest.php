@@ -88,3 +88,29 @@ test('HTTPS downgrades and oversized responses end the cycle without retry', fun
     expect($checker->check('https://93.184.215.14/')['reason'])->toBe('invalid_redirect')
         ->and($checker->check('https://93.184.215.14/')['reason'])->toBe('response_too_large');
 });
+
+test('only a verified HTTPS observation for the original host supplies the watched expiry', function () {
+    $dns = Mockery::mock(DnsResolver::class);
+    $dns->shouldReceive('addresses')->with('example.com', Mockery::type('int'))->twice()->andReturn(['93.184.215.14']);
+    $dns->shouldReceive('addresses')->with('cdn.example.com', Mockery::type('int'))->once()->andReturn(['93.184.215.15']);
+    $transport = Mockery::mock(HttpProbeTransport::class);
+    $transport->shouldReceive('get')->times(3)->andReturn(
+        ['code' => 302, 'location' => 'https://example.com/'],
+        ['code' => 302, 'location' => 'https://cdn.example.com/health', 'ssl_expires_at' => 1800000000],
+        ['code' => 200, 'location' => null, 'ssl_expires_at' => 1900000000],
+    );
+
+    expect((new CheckEndpoint(new PublicEndpoint($dns), $transport))->check('http://example.com/'))
+        ->toMatchArray(['http_status' => 200, 'ssl_expires_at' => 1800000000]);
+});
+
+test('a retry that loses TLS metadata preserves the successful observation from the first attempt', function () {
+    config(['uptime.attempts' => 2]);
+    $dns = Mockery::mock(DnsResolver::class);
+    $transport = Mockery::mock(HttpProbeTransport::class);
+    $transport->shouldReceive('get')->once()->andReturn(['code' => 503, 'location' => null, 'ssl_expires_at' => 1800000000]);
+    $transport->shouldReceive('get')->once()->andThrow(new ProbeFailure('timeout'));
+
+    expect((new CheckEndpoint(new PublicEndpoint($dns), $transport))->check('https://93.184.215.14/'))
+        ->toMatchArray(['reason' => 'timeout', 'ssl_expires_at' => 1800000000]);
+});

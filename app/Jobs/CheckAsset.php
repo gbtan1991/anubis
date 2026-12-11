@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Asset;
 use App\Uptime\CheckEndpoint;
+use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -52,8 +53,10 @@ class CheckAsset implements ShouldBeUnique, ShouldQueue
         }
 
         $outcome = $checker->check($asset->endpoint);
+        $sslExpiresAt = $outcome['ssl_expires_at'] ?? null;
+        unset($outcome['ssl_expires_at']);
 
-        DB::transaction(function () use ($asset, $outcome): void {
+        DB::transaction(function () use ($asset, $outcome, $sslExpiresAt): void {
             $current = Asset::query()->whereKey($asset->id)->lockForUpdate()->first();
             if ($current === null || ! $current->monitor_enabled || $current->monitor_revision !== $asset->monitor_revision
                 || $current->last_checked_at?->gt(Asset::uptimeCutoff())) {
@@ -64,6 +67,9 @@ class CheckAsset implements ShouldBeUnique, ShouldQueue
             $current->uptimeChecks()->create($outcome + ['checked_at' => $checkedAt]);
             $current->status = $outcome['status'];
             $current->last_checked_at = $checkedAt;
+            if ($sslExpiresAt !== null) {
+                $current->ssl_expires_at = CarbonImmutable::createFromTimestampUTC($sslExpiresAt);
+            }
             $current->save();
         }, attempts: 3);
     }

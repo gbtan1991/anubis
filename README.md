@@ -43,10 +43,11 @@ Anubis runs on Linux, Apache 2.4, PHP 8.3+, and Laravel 13. MySQL 8.4 is the pri
   * [x] Basic HTTP/HTTPS Uptime Monitoring engine
   * [x] Core Dashboard & Assets CRUD
 * [ ] **Phase 2: Lifecycle Watches & Alerts**
-  * [ ] SSL Certificate expiration scanner
+  * [x] SSL certificate expiration tracking on monitored endpoints
   * [ ] Domain WHOIS expiration lookup
-  * [ ] Manual Hosting renewal reminders
-  * [ ] Email & Webhook alert integrations
+  * [x] Manual domain expiration and hosting renewal reminders
+  * [x] Lifecycle email alerts
+  * [ ] Webhook alert integrations
 * [ ] **Phase 3: SaaS & Monetization**
   * [ ] Tiered subscription plans & billing integration
   * [ ] Team member invitations & role-based access control (RBAC)
@@ -76,7 +77,7 @@ composer dev
 
 Accept Artisan's prompt to create the SQLite file on the first run. `composer setup` installs dependencies from the lockfiles, generates a key only when one is missing, runs migrations, and builds assets. It is intended for development and refuses to run its key step under `APP_ENV=production`. Open `http://localhost:8000`, matching the default `APP_URL`. For local mail, start a mail catcher listening on `127.0.0.1:1025` or set SMTP variables for your development relay before testing verification and reset emails. Set `APP_DEBUG=true` only on a private development machine. Plain HTTP on localhost uses `SESSION_SECURE_COOKIE=false`.
 
-To develop against a local MySQL or MariaDB instance, create a database and scoped user first, then set `DB_CONNECTION=mysql` or `DB_CONNECTION=mariadb` and configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` in `.env` before running setup. The default seeder creates no accounts. Register a local account through the app.
+To develop against a local MySQL or MariaDB instance, create a database and scoped user first, then set `DB_CONNECTION=mysql` or `DB_CONNECTION=mariadb` and configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` in `.env` before running setup. Register through the app or run `php artisan db:seed` in `local` to create the verified `admin@anubis.local` account with password `password` and its personal workspace. Both seeders restrict this account to `local` and `testing`. Setup does not run the seeder automatically.
 
 ### Production on Linux and Apache
 
@@ -148,6 +149,20 @@ php artisan queue:work database --queue=uptime --timeout=25
 ~~~
 
 Only standard HTTP and HTTPS ports are permitted. The worker rejects local and non-global IP ranges, validates all returned A and AAAA addresses, and pins an approved address with proxies disabled and TLS verification enabled. It validates and resolves each redirect separately, follows at most three hops, and blocks HTTPS downgrades. Each attempt has an eight-second deadline across hops, a two-second limit per DNS lookup and connection, and 16 KiB of headers and 64 KiB of body per hop.
+
+### Lifecycle watches and alerts
+
+Set domain expiration and hosting renewal dates in **Assets**. Calendar dates reach their deadline at 23:59:59 UTC. TLS expiry comes from the verified leaf certificate on the monitored hostname, including a same-host HTTP-to-HTTPS redirect. TLS requires the PHP cURL and OpenSSL extensions on the worker. A failed observation keeps the last verified expiry. Changing the monitored hostname or disabling tracking clears that observation. A certificate that has never been verified shows an unknown expiry.
+
+The scheduler queues an evaluation every 15 minutes. Set `LIFECYCLE_LEAD_DAYS` to a comma-separated list of positive whole days from 1 to 365. The default is `30,14,7,1`. The evaluator uses the most urgent applicable threshold and also alerts at expiry. Acknowledging an alert hides its current tier. Later tiers remain eligible. When a later deadline moves a previously alerted watch outside the warning window, Anubis closes the old alert and records one recovery. Clearing a date closes its alerts.
+
+The dashboard lists active lifecycle alerts and upcoming renewals. Under **Email settings**, the workspace owner can enable mail and enter up to 20 recipients. Email starts disabled. Anubis creates delivery requests for new alert and recovery events. Recipients added later receive future events. Configure SMTP as described under production setup and supervise a dedicated worker for the alert evaluation and notification queue alongside the uptime worker.
+
+```bash
+php artisan queue:work lifecycle --queue=alerts --timeout=240
+```
+
+The `lifecycle` connection uses the application's database and jobs table so delivery requests and queued jobs commit together. Keep its 300-second visibility timeout above the worker timeout. For a local end-to-end check, run `php artisan schedule:work` and start both the `uptime` and `alerts` workers separately from `composer dev`.
 
 ### Verification
 

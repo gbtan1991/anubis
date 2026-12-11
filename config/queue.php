@@ -44,6 +44,16 @@ return [
             'after_commit' => false,
         ],
 
+        // Delivery intents and their queue jobs commit in the same database transaction.
+        'lifecycle' => [
+            'driver' => 'database',
+            'connection' => null,
+            'table' => 'jobs',
+            'queue' => 'alerts',
+            'retry_after' => 300,
+            'after_commit' => false,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

@@ -7,7 +7,7 @@ use GuzzleHttp\Psr7\Uri;
 
 class HttpProbeTransport
 {
-    /** @return array{code: int, location: ?string} */
+    /** @return array{code: int, location: ?string, ssl_expires_at?: int} */
     public function get(Uri $uri, string $address, int $timeoutMs): array
     {
         $handle = curl_init((string) $uri);
@@ -31,6 +31,7 @@ class HttpProbeTransport
             CURLOPT_NOSIGNAL => true,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_CERTINFO => $uri->getScheme() === 'https',
             CURLOPT_USERAGENT => 'Anubis Uptime',
             CURLOPT_RESOLVE => filter_var($host, FILTER_VALIDATE_IP) ? [] : [
                 $host.':'.$port.':'.(str_contains($address, ':') ? '['.$address.']' : $address),
@@ -75,7 +76,15 @@ class HttpProbeTransport
                 });
             }
 
-            return ['code' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'location' => $location];
+            $response = ['code' => (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'location' => $location];
+            if ($uri->getScheme() === 'https') {
+                $expiresAt = PeerCertificate::expiresAt(curl_getinfo($handle, CURLINFO_CERTINFO));
+                if ($expiresAt !== null) {
+                    $response['ssl_expires_at'] = $expiresAt;
+                }
+            }
+
+            return $response;
         } finally {
             curl_close($handle);
         }

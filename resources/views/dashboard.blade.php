@@ -21,5 +21,6 @@
             @endforeach
         </dl>
         <livewire:uptime-summary />
+        <livewire:lifecycle-summary />
     </section>
 </x-layouts::app>

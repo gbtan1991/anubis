@@ -22,6 +22,8 @@
             </div>
             <flux:textarea wire:model="notes" :label="__('Notes')" maxlength="5000" />
             <flux:checkbox wire:model="monitorEnabled" :label="__('Enable uptime monitoring')" :description="__('For websites and services with a public HTTP or HTTPS URL.')" />
+            <flux:input type="date" wire:model="domainExpiresAt" :label="__('Domain expiry date (UTC)')" />
+            <flux:input type="date" wire:model="hostingRenewsAt" :label="__('Hosting renewal date (UTC)')" />
             <div class="flex gap-2">
                 <flux:button type="submit" variant="primary">{{ __('Save asset') }}</flux:button>
                 <flux:button type="button" wire:click="cancel">{{ __('Cancel') }}</flux:button>
@@ -41,6 +43,22 @@
                             <flux:badge size="sm">{{ $asset->environment }}</flux:badge>
                         @endif
                         <flux:badge size="sm">{{ __(\App\Models\Asset::STATUSES[$asset->status]) }}</flux:badge>
+                        @foreach (\App\Lifecycle\WatchKind::cases() as $kind)
+                            @php
+                                $deadline = $kind->deadline($asset);
+                                $threshold = $deadline ? \App\Lifecycle\LifecycleThresholds::for($deadline, now()) : null;
+                            @endphp
+                            @if ($deadline)
+                                <flux:badge size="sm" :color="$threshold === 'expired' ? 'red' : ($threshold ? 'amber' : 'zinc')">
+                                    {{ $kind->label() }} {{ $deadline->format($kind === \App\Lifecycle\WatchKind::Tls ? 'Y-m-d H:i' : 'Y-m-d') }} UTC
+                                    @if ($threshold)
+                                        · {{ $threshold === 'expired' ? __('Expired') : __('Within :window', ['window' => $threshold]) }}
+                                    @endif
+                                </flux:badge>
+                            @elseif ($kind === \App\Lifecycle\WatchKind::Tls && $asset->monitor_enabled && str_starts_with(strtolower($asset->endpoint), 'https://'))
+                                <flux:badge size="sm">{{ __('TLS expiry unknown') }}</flux:badge>
+                            @endif
+                        @endforeach
                     </div>
                     @if ($asset->last_checked_at !== null)
                         <flux:text class="mt-2">{{ __('Last checked :time', ['time' => $asset->last_checked_at->diffForHumans()]) }}</flux:text>

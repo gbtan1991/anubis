@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Actions\ResolveActiveWorkspace;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class LocalLoginSeeder extends Seeder
@@ -14,18 +15,19 @@ class LocalLoginSeeder extends Seeder
      */
     public function run(): void
     {
-        $attributes = User::factory()->raw([
-            'name' => 'Local Admin',
-            'email' => 'admin@anubis.local',
-            'email_verified_at' => now(),
-            'password' => Hash::make('password'),
-        ]);
+        if (! app()->isProduction() && app()->environment(['local', 'testing'])) {
+            DB::transaction(function (): void {
+                $user = User::query()->firstOrCreate(
+                    ['email' => 'admin@anubis.local'],
+                    ['name' => 'Local Admin', 'password' => Hash::make('password')],
+                );
 
-        $user = User::query()->firstOrCreate(
-            ['email' => 'admin@anubis.local'],
-            $attributes
-        );
+                if ($user->wasRecentlyCreated) {
+                    $user->forceFill(['email_verified_at' => now()])->save();
+                }
 
-        app(ResolveActiveWorkspace::class)->for($user);
+                app(ResolveActiveWorkspace::class)->for($user);
+            }, attempts: 3);
+        }
     }
 }

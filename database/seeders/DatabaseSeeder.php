@@ -11,6 +11,8 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // Anubis has no default accounts or required seed data.
+        if (! app()->isProduction() && app()->environment(['local', 'testing'])) {
+            $this->call(LocalLoginSeeder::class);
+        }
     }
 }

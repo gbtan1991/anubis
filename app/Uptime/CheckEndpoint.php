@@ -13,32 +13,41 @@ class CheckEndpoint
         private readonly HttpProbeTransport $transport,
     ) {}
 
-    /** @return array{status: string, http_status: ?int, response_ms: int, reason: ?string} */
+    /** @return array{status: string, http_status: ?int, response_ms: int, reason: ?string, ssl_expires_at?: int} */
     public function check(string $endpoint): array
     {
         $attempts = (int) config('uptime.attempts');
+        $certificate = [];
 
         for ($attempt = 1; ; $attempt++) {
             $result = $this->attempt($endpoint);
+            if (isset($result['ssl_expires_at'])) {
+                $certificate = ['ssl_expires_at' => $result['ssl_expires_at']];
+            }
 
             if ($attempt >= $attempts || ! in_array($result['reason'], ['timeout', 'transport_error', 'dns_error', 'http_server_error'], true)) {
-                return $result;
+                return $result + $certificate;
             }
         }
     }
 
-    /** @return array{status: string, http_status: ?int, response_ms: int, reason: ?string} */
+    /** @return array{status: string, http_status: ?int, response_ms: int, reason: ?string, ssl_expires_at?: int} */
     private function attempt(string $endpoint): array
     {
         $start = hrtime(true);
         $code = null;
+        $certificate = [];
 
         try {
             $uri = $this->destinations->parse($endpoint);
+            $host = $uri->getHost();
 
             for ($hop = 0; ; $hop++) {
                 $address = $this->destinations->address($uri, $this->remaining($start));
                 $response = $this->transport->get($uri, $address, $this->remaining($start));
+                if ($uri->getScheme() === 'https' && $uri->getHost() === $host && isset($response['ssl_expires_at'])) {
+                    $certificate = ['ssl_expires_at' => $response['ssl_expires_at']];
+                }
                 $code = $response['code'];
                 if (! in_array($code, [301, 302, 303, 307, 308], true)) {
                     break;
@@ -61,7 +70,7 @@ class CheckEndpoint
                 'http_status' => $code,
                 'response_ms' => $this->elapsed($start),
                 'reason' => $failure instanceof ProbeFailure ? $failure->getMessage() : 'invalid_url',
-            ];
+            ] + $certificate;
         }
 
         $elapsed = $this->elapsed($start);
@@ -80,7 +89,7 @@ class CheckEndpoint
                 'degraded' => 'slow_response',
                 default => null,
             },
-        ];
+        ] + $certificate;
     }
 
     private function remaining(int|float $start): int
